@@ -23,3 +23,7 @@
 .clip-result-body span{font-size:10px;line-height:1.6;color:#a0aec3}
 .clip-result-body em{font-size:9px;line-height:1.5;color:#7788a3;font-style:normal}
 @media(max-width:650px){.clip-count-control{width:100%;justify-content:space-between}.clip-results{padding:15px}.clip-result{padding:11px}}
+
+
+.analysis-message{font-size:10px;line-height:1.6;color:#9fc1ff;background:#1a2c49;border:1px solid #2d4770;border-radius:8px;padding:10px 12px;margin:12px 0 0;overflow-wrap:anywhere}
+.primary-button:disabled{opacity:.6;cursor:wait}
