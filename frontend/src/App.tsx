@@ -5,13 +5,26 @@ import { supabase } from "./lib/supabase";
 
 type ApiStatus = "checking" | "online" | "offline";
 type AuthMode = "login" | "signup";
-type ClipRecommendation = { id: string; title: string; summary: string; startTime: string; endTime: string; reason: string };
+type ClipRecommendation = { id: string; title: string; summary: string; startSeconds: number; endSeconds: number; reason: string };
+
+function formatTimestamp(totalSeconds: number) {
+  const seconds = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const remainder = seconds % 60;
+  return hours > 0
+    ? `${hours}:${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`
+    : `${minutes}:${String(remainder).padStart(2, "0")}`;
+}
 
 export default function App() {
   const [url, setUrl] = useState("");
   const [clipCount, setClipCount] = useState(8);
   const [clipResults, setClipResults] = useState<ClipRecommendation[]>([]);
   const [selectedClipIds, setSelectedClipIds] = useState<string[]>([]);
+  const [analysisId, setAnalysisId] = useState<string | null>(null);
+  const [analysisBusy, setAnalysisBusy] = useState(false);
+  const [analysisMessage, setAnalysisMessage] = useState("");
   const [status, setStatus] = useState<ApiStatus>("checking");
   const [menuOpen, setMenuOpen] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
@@ -60,14 +73,53 @@ export default function App() {
     if (error) alert(error.message);
   }
 
-  function analyze() {
-    if (!/^https?:\/\/(www\.)?(youtube\.com|youtu\.be)\//i.test(url.trim())) {
-      alert("Masukkan URL video YouTube yang valid.");
+  async function analyze() {
+    if (!/^https?:\\/\\/(www\\.)?(youtube\\.com|youtu\\.be)\\//i.test(url.trim())) {
+      setAnalysisMessage("Masukkan URL video YouTube yang valid.");
       return;
     }
+    if (!supabase) {
+      setAnalysisMessage("Konfigurasi Supabase belum tersedia.");
+      return;
+    }
+    setAnalysisBusy(true);
+    setAnalysisMessage("AI sedang menganalisis video. Proses ini dapat memerlukan waktu beberapa menit.");
     setClipResults([]);
     setSelectedClipIds([]);
-    alert(`Tautan valid. Analisis akan meminta hingga ${clipCount} rekomendasi klip setelah integrasi transkrip dan Gemini diaktifkan.`);
+    setAnalysisId(null);
+    try {
+      const { data, error } = await supabase.functions.invoke("analyze-video", {
+        body: { url: url.trim(), clipCount },
+      });
+      if (error) throw error;
+      if (!data?.ok || !Array.isArray(data.clips)) {
+        throw new Error(data?.message || "Analisis belum berhasil. Silakan coba lagi.");
+      }
+      setClipResults(data.clips);
+      setSelectedClipIds([]);
+      setAnalysisId(data.analysisId);
+      setAnalysisMessage(`Analisis selesai. Ditemukan ${data.clips.length} rekomendasi klip.`);
+    } catch (error) {
+      setAnalysisMessage(error instanceof Error ? error.message : "Analisis gagal. Silakan coba lagi.");
+    } finally {
+      setAnalysisBusy(false);
+    }
+  }
+
+  async function toggleClipSelection(clipId: string, checked: boolean) {
+    const next = checked
+      ? [...selectedClipIds, clipId]
+      : selectedClipIds.filter((id) => id !== clipId);
+    setSelectedClipIds(next);
+    if (!supabase || !analysisId) return;
+    const { error } = await supabase
+      .from("analysis_history")
+      .update({
+        result: { clips: clipResults, requestedClipCount: clipCount, selectedClipIds: next },
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", analysisId);
+    if (error) setAnalysisMessage("Pilihan klip tampil, tetapi belum berhasil disimpan. Coba pilih ulang.");
   }
 
   if (!session) return <main className="auth-page">
@@ -101,8 +153,8 @@ export default function App() {
       <header className="topbar"><button className="icon-button mobile-menu" onClick={() => setMenuOpen(true)} aria-label="Buka menu"><Menu size={21}/></button><div className="breadcrumb">Workspace <span>/</span> <b>Dashboard</b></div><div className="topbar-right"><span className={`status-dot ${status}`}/><span className="status-text">{status === "online" ? "Supabase terhubung" : "Supabase belum dikonfigurasi"}</span><div className="top-avatar">{(session.user.email || "U").charAt(0).toUpperCase()}</div></div></header>
       <div className="content-wrap">
         <section className="welcome"><div className="eyebrow"><Sparkles size={14}/>AI-POWERED VIDEO INTELLIGENCE</div><h1>Temukan momen viral.<br/><span>Lebih cepat dengan AI.</span></h1><p>Ubah video YouTube panjang menjadi ide klip pendek yang siap dikembangkan untuk media sosial.</p></section>
-        <section className="analyzer-card" id="analyzer"><div className="card-heading"><div className="heading-icon"><WandSparkles size={19}/></div><div><h2>Mulai analisis video</h2><p>Tempel tautan YouTube untuk memulai.</p></div></div><label htmlFor="youtube-url">URL VIDEO YOUTUBE</label><div className="url-input"><Link2 size={18}/><input id="youtube-url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://www.youtube.com/watch?v=..." inputMode="url"/><button onClick={() => setUrl("")} className="clear-input" aria-label="Hapus URL"><X size={16}/></button></div><div className="analyzer-options"><div className="option-chip"><Clock3 size={15}/>Durasi klip: <b>30 detik</b></div><div className="option-chip"><Sparkles size={15}/>Model: <b>Gemini</b></div><label className="clip-count-control" htmlFor="clip-count">Jumlah rekomendasi <select id="clip-count" value={clipCount} onChange={(e) => setClipCount(Math.min(8, Math.max(1, Number(e.target.value))))}>{Array.from({ length: 8 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1} klip</option>)}</select></label></div><button className="primary-button" onClick={analyze}>Analisis video <ArrowRight size={17}/></button><p className="privacy-note">Analisis AI akan tersedia setelah modul transkrip dan Gemini diaktifkan.</p></section>
-        {clipResults.length > 0 && <section className="clip-results"><div className="section-heading"><div><h2>Rekomendasi klip</h2><p>Pilih klip yang ingin Anda gunakan. {selectedClipIds.length} dari {clipResults.length} dipilih.</p></div><span className="clip-limit">Maks. 8 klip</span></div><div className="clip-list">{clipResults.slice(0, 8).map((clip) => <label className="clip-result" key={clip.id}><input type="checkbox" checked={selectedClipIds.includes(clip.id)} onChange={(e) => setSelectedClipIds((current) => e.target.checked ? [...current, clip.id] : current.filter((id) => id !== clip.id))}/><span className="clip-result-body"><strong>{clip.title}</strong><small>{clip.startTime} – {clip.endTime}</small><span>{clip.summary}</span><em>{clip.reason}</em></span></label>)}</div></section>}
+        <section className="analyzer-card" id="analyzer"><div className="card-heading"><div className="heading-icon"><WandSparkles size={19}/></div><div><h2>Mulai analisis video</h2><p>Tempel tautan YouTube untuk memulai.</p></div></div><label htmlFor="youtube-url">URL VIDEO YOUTUBE</label><div className="url-input"><Link2 size={18}/><input id="youtube-url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://www.youtube.com/watch?v=..." inputMode="url"/><button onClick={() => setUrl("")} className="clear-input" aria-label="Hapus URL"><X size={16}/></button></div><div className="analyzer-options"><div className="option-chip"><Clock3 size={15}/>Durasi klip: <b>30 detik</b></div><div className="option-chip"><Sparkles size={15}/>Model: <b>Gemini</b></div><label className="clip-count-control" htmlFor="clip-count">Jumlah rekomendasi <select id="clip-count" value={clipCount} onChange={(e) => setClipCount(Math.min(8, Math.max(1, Number(e.target.value))))}>{Array.from({ length: 8 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1} klip</option>)}</select></label></div><button className="primary-button" onClick={analyze} disabled={analysisBusy}>{analysisBusy ? "Sedang menganalisis..." : "Analisis video"} <ArrowRight size={17}/></button>{analysisMessage && <p className="analysis-message" role="status">{analysisMessage}</p>}<p className="privacy-note">Video harus bersifat publik agar dapat dianalisis oleh Gemini.</p></section>
+        {clipResults.length > 0 && <section className="clip-results"><div className="section-heading"><div><h2>Rekomendasi klip</h2><p>Pilih klip yang ingin Anda gunakan. {selectedClipIds.length} dari {clipResults.length} dipilih.</p></div><span className="clip-limit">Maks. 8 klip</span></div><div className="clip-list">{clipResults.slice(0, 8).map((clip) => <label className="clip-result" key={clip.id}><input type="checkbox" checked={selectedClipIds.includes(clip.id)} onChange={(e) => toggleClipSelection(clip.id, e.target.checked)}/><span className="clip-result-body"><strong>{clip.title}</strong><small>{formatTimestamp(clip.startSeconds)} – {formatTimestamp(clip.endSeconds)}</small><span>{clip.summary}</span><em>{clip.reason}</em></span></label>)}</div></section>}
         <section className="stats-grid"><div className="stat-card"><div className="stat-top"><span>Total analisis</span><div className="stat-icon blue"><Film size={17}/></div></div><strong>—</strong><small>Riwayat akan tampil di sini</small></div><div className="stat-card"><div className="stat-top"><span>Klip ditemukan</span><div className="stat-icon purple"><Clapperboard size={17}/></div></div><strong>—</strong><small>Rekomendasi AI</small></div><div className="stat-card"><div className="stat-top"><span>Waktu diproses</span><div className="stat-icon green"><Zap size={17}/></div></div><strong>—</strong><small>Akumulasi analisis</small></div></section>
         <section className="history-section" id="history"><div className="section-heading"><div><h2>Riwayat analisis</h2><p>Video yang pernah Anda analisis.</p></div><button className="text-button" disabled>Lihat semua <ArrowRight size={15}/></button></div><div className="empty-state"><div className="empty-icon"><Search size={23}/></div><strong>Belum ada riwayat</strong><p>Hasil analisis video Anda akan tersimpan di bagian ini.</p></div></section>
         <footer>© 2026 Wiin's-Clip AI <span>Built for creators · Mobile-first workspace</span></footer>
