@@ -1,0 +1,4 @@
+project_id = "qfsfmpjlfjazlffmfgjt"
+
+[functions.analyze-video]
+verify_jwt = true
