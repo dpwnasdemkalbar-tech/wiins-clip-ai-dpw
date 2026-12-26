@@ -74,7 +74,7 @@ export default function App() {
   }
 
   async function analyze() {
-    if (!/^https?:\\/\\/(www\\.)?(youtube\\.com|youtu\\.be)\\//i.test(url.trim())) {
+    if (!/^https?:\/\/(www\.)?(youtube\.com|youtu\.be)\//i.test(url.trim())) {
       setAnalysisMessage("Masukkan URL video YouTube yang valid.");
       return;
     }
