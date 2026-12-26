@@ -56,7 +56,7 @@ Buat klip yang berdiri sendiri, tidak tumpang tindih, idealnya sekitar 20 sampai
 Kembalikan maksimal ${clipCount} klip, urutkan dari potensi paling kuat. Jika video tidak memiliki cukup momen yang layak, kembalikan lebih sedikit. Berikan judul singkat, ringkasan, waktu mulai dan akhir dalam detik (angka), serta alasan pemilihan. Bahasa Indonesia.`;
 
     const geminiResponse = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -69,7 +69,6 @@ Kembalikan maksimal ${clipCount} klip, urutkan dari potensi paling kuat. Jika vi
             ],
           }],
           generationConfig: {
-            temperature: 0.3,
             responseMimeType: "application/json",
             responseSchema: {
               type: "OBJECT",
